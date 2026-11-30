@@ -1,0 +1,1018 @@
+{
+  "name": "Proyecto Final - Agente Autonomo con RAG (Ollama + Qdrant) + Telegram + Calendar",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "feab4ec6-02d6-417a-8034-04298b15ba39",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -200,
+        0
+      ],
+      "id": "14f4330b-7582-4d8e-88fa-d9af8cf35049",
+      "name": "Webhook - Chat Cliente",
+      "webhookId": "feab4ec6-02d6-417a-8034-04298b15ba39"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        360
+      ],
+      "id": "de6ef69c-16bb-4b77-8f4c-60c6d2f56dd6",
+      "name": "Gmail Trigger - Pedido por Mail",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "from",
+              "type": "string",
+              "value": "={{ $json.body.from }}"
+            },
+            {
+              "id": "a2",
+              "name": "message",
+              "type": "string",
+              "value": "={{ $json.body.message }}"
+            },
+            {
+              "id": "a3",
+              "name": "channel",
+              "type": "string",
+              "value": "webhook"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        20,
+        0
+      ],
+      "id": "e8c8fee8-0c54-4b0b-a3ed-b3cca9023196",
+      "name": "Set - Normalizar Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const email = $input.first().json;\nconst asunto = email.subject || '';\nlet remitente = '';\nif (email.from && email.from.value && email.from.value[0]) {\n  remitente = email.from.value[0].address;\n} else if (typeof email.from === 'string') {\n  remitente = email.from;\n}\nlet cuerpo = email.text || email.snippet || '';\ncuerpo = cuerpo.split(/\\n--\\s*$/m)[0];\ncuerpo = cuerpo.replace(/\\n{3,}/g, '\\n\\n').trim();\n\nreturn [{ json: {\n  messageId: email.id,\n  from: remitente,\n  message: asunto + '\\n\\n' + cuerpo,\n  channel: 'email'\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        360
+      ],
+      "id": "e895e6ef-975d-4de9-8503-5f6cc23800c7",
+      "name": "Code - Normalizar Email"
+    },
+    {
+      "parameters": {
+        "url": "https://dolarapi.com/v1/dolares/oficial",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        360
+      ],
+      "id": "0c2ebeea-3752-445f-a66c-7a8ba2562d83",
+      "name": "HTTP Request - Dolar API"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "d1",
+              "leftValue": "={{ $json.venta }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        460,
+        360
+      ],
+      "id": "1806b0e4-476c-4808-9634-ed1068b4a22f",
+      "name": "IF - Dolar API Disponible"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "tipo_cambio_venta",
+              "type": "number",
+              "value": "={{ $json.venta }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        280
+      ],
+      "id": "0e737fc9-3f6c-4569-afff-00649c65e715",
+      "name": "Set - Tasa Dolar OK"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t2",
+              "name": "tipo_cambio_venta",
+              "type": "number",
+              "value": 1000
+            },
+            {
+              "id": "t3",
+              "name": "tipo_cambio_fallback",
+              "type": "boolean",
+              "value": true
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        460
+      ],
+      "id": "af43eddc-41b4-4c68-8633-7e94ec1fe7bb",
+      "name": "Set - Tasa Dolar Fallback (hardcodeada)"
+    },
+    {
+      "parameters": {
+        "chatId": "PLACEHOLDER_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ Dolar API (dolarapi.com) no respondio o devolvio un valor invalido.\nSe uso una tasa de cambio FALLBACK (hardcodeada) para seguir procesando el pedido de {{ $json.from }}.\nRevisar manualmente la cotizacion de esta operacion.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        460
+      ],
+      "id": "267ab347-2d73-4f13-9dc1-ccf08baf014f",
+      "name": "Telegram - Alerta Dolar API Caida",
+      "credentials": {
+        "telegramApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -360
+      ],
+      "id": "e3ee0984-60d9-4f0c-9f3f-9a0ec27ed380",
+      "name": "Manual Trigger - Cargar Base de Conocimiento"
+    },
+    {
+      "parameters": {
+        "jsCode": "const base = \"## Ficha Tecnica: Guante de Nitrilo X200\\n- Categoria: Guantes de proteccion quimica\\n- Material: Nitrilo, soporte de algodon\\n- Normas: IRAM 3610, EN 388\\n- Talles: S, M, L, XL\\n- Resistencia: corte nivel 1, abrasion nivel 2, perforacion nivel 1\\n- Uso recomendado: manipulacion de quimicos leves\\n- Garantia: 6 meses\\n\\n## Ficha Tecnica: Botin de Seguridad Bioseguro\\n- Categoria: Calzado de seguridad\\n- Material: Cuero vacuno, puntera de PVC\\n- Normas: IRAM 3621\\n- Talles: 38 a 45\\n- Resistencia: impacto 200J, perforacion de planta\\n- Uso recomendado: industria, construccion liviana\\n- Garantia: 12 meses\\n\\nP: Los botines cumplen norma IRAM?\\nR: Si, cumplen IRAM 3621.\\n\\nP: Cuanto tardan en enviar a Cordoba?\\nR: Entre 3 y 5 dias habiles via transporte.\\n\\nP: Tienen guantes de nitrilo en talle L?\\nR: Si, disponible en S, M, L y XL.\\n\\nP: Cual es la garantia de los productos?\\nR: Guantes 6 meses, calzado 12 meses.\\n\\nP: Puedo cambiar un producto si no es el talle correcto?\\nR: Si, dentro de los 10 dias de recibido.\";\n\nconst bloques = base.split(\"\\n\\n\").filter(function(b) { return b.trim().length > 0; });\n\nconst items = bloques.map(function(b) {\n    const esFicha = b.indexOf(\"## Ficha Tecnica\") === 0;\n    const nombre = esFicha ? b.split(\"\\n\")[0].replace(\"## Ficha Tecnica:\", \"\").trim() : null;\n    const out = { pageContent: b.trim(), metadata: { tipo: esFicha ? \"ficha_tecnica\" : \"faq\", producto: nombre } };\n    return { json: out };\n});\n\nreturn items;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        -360
+      ],
+      "id": "7d3c5ddd-9bbf-4120-85d1-09afe9c56dca",
+      "name": "Code - Fichas y FAQs"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        -260
+      ],
+      "id": "a0b09521-ba3c-4368-b634-0eada6d4c6f6",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "model": "nomic-embed-text",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        460,
+        -140
+      ],
+      "id": "b37ed0ad-01c1-40fe-85eb-1f56a326880b",
+      "name": "Embeddings Ollama",
+      "credentials": {
+        "ollamaApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "epp_kb",
+          "mode": "list",
+          "cachedResultName": "epp_kb"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        -360
+      ],
+      "id": "f01d6ddc-f461-4703-86c1-cff899fd9c62",
+      "name": "Qdrant Vector Store - Insertar",
+      "credentials": {
+        "qdrantApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message }}",
+        "options": {
+          "systemMessage": "Sos el asistente virtual de atencion al cliente y gestion comercial de Industrias De Pascale (equipamiento de proteccion personal: guantes y calzado de seguridad). Atendes consultas que llegan por dos canales (chat web/WhatsApp via webhook, y correo electronico), y tenes que decidir que accion tomar en cada caso usando las herramientas disponibles.\n\nROL:\n1. Responder consultas sobre fichas tecnicas de productos y preguntas frecuentes (envios, cambios, garantias) usando EXCLUSIVAMENTE la informacion recuperada con la herramienta de busqueda sobre la base de conocimiento (RAG). Nunca inventes datos tecnicos, normas, precios o plazos que no esten ahi.\n2. Si el cliente pide una cotizacion y da los datos necesarios (producto, cantidad, email), usa PRIMERO Buscar_Cotizacion_Pendiente para chequear si ya tiene una cotizacion con estado \"Pendiente\". Si no encuentra nada, usa Registrar_Cotizacion para crear una fila nueva. Si ya existe una pendiente, NO dupliques: marca el caso como revision humana.\n3. Si el cliente propone explicitamente una fecha y hora para una reunion comercial (negociacion de precios, acuerdo marco), usa Crear_Evento_Reunion para agendarla. Si pide reunion pero no da fecha/hora concreta, no agendes nada y marca revision humana sugiriendo que un asesor coordine el horario.\n4. Si el cliente pide hablar con una persona, muestra enojo, reclama por un pedido puntual (numero de pedido, factura, reclamo comercial), o la consulta excede tu base de conocimiento y tus herramientas, marca el caso como revision humana.\n\nRESTRICCIONES:\n- Nunca inventes, completes ni asumas datos (precio, cantidad, producto, fecha) que no te llegaron explicitamente.\n- Nunca uses una herramienta para borrar o modificar filas/eventos existentes.\n- Mantene un tono profesional, claro y breve, en espanol rioplatense.\n- No des consejos medicos ni legales mas alla de las certificaciones de los productos.\n\nFORMATO DE SALIDA (SIEMPRE, sin texto adicional antes o despues):\nRespondé siempre y unicamente con un JSON con esta estructura exacta:\n{\n  \"accion_tomada\": \"consulta_respondida\" | \"cotizacion_registrada\" | \"reunion_agendada\" | \"duplicado_detectado\" | \"revision_humana\",\n  \"respuesta_cliente\": \"texto en lenguaje natural para responderle directamente al cliente\",\n  \"motivo\": \"explicacion breve, interna, de por que se tomo esa decision\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        180
+      ],
+      "id": "4cf3f115-94aa-416a-bd67-b4e727b32008",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "qwen2.5:3b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        980,
+        420
+      ],
+      "id": "bd76341f-a54a-4937-8f5b-c02c837d666b",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.from }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        1120,
+        420
+      ],
+      "id": "15c5d2ba-379f-49ab-89a3-1a132d996ed4",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Base de conocimiento de Industrias De Pascale: fichas tecnicas de guantes y calzado de seguridad, y preguntas frecuentes (FAQs) sobre envios, garantias y cambios.",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "epp_kb",
+          "mode": "list",
+          "cachedResultName": "epp_kb"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.1,
+      "position": [
+        1260,
+        420
+      ],
+      "id": "46068091-36f4-4320-a9c4-fa76faba8c96",
+      "name": "Qdrant Vector Store - Recuperar (Tool)",
+      "credentials": {
+        "qdrantApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "nomic-embed-text",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        1260,
+        600
+      ],
+      "id": "50fffb58-8b58-422e-a4d8-c7c6eec03186",
+      "name": "Embeddings Ollama1",
+      "credentials": {
+        "ollamaApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "PEGAR_AQUI_ID_DE_TU_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pipeline Comercial",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $fromAI('email_cliente', 'Email del cliente a buscar') }}"
+            },
+            {
+              "lookupColumn": "Estado",
+              "lookupValue": "Pendiente"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        1400,
+        420
+      ],
+      "id": "a9bf62ef-ffc6-48f0-8797-9ca052a56755",
+      "name": "Buscar_Cotizacion_Pendiente",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "toolDescription": "Busca si el cliente ya tiene una cotizacion con estado Pendiente en la planilla Pipeline Comercial, usando su email."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PEGAR_AQUI_ID_DE_TU_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pipeline Comercial",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Cliente": "={{ $fromAI('cliente', 'Nombre o email del cliente') }}",
+            "Producto": "={{ $fromAI('producto', 'Producto consultado') }}",
+            "Cantidad": "={{ $fromAI('cantidad', 'Cantidad solicitada', 'number') }}",
+            "Email": "={{ $fromAI('email_cliente', 'Email del cliente') }}",
+            "Estado": "Pendiente"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        420
+      ],
+      "id": "fea06abe-e1df-4eb7-b0fa-09caced89871",
+      "name": "Registrar_Cotizacion",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "toolDescription": "Registra una fila nueva en la planilla Pipeline Comercial con los datos de una cotizacion nueva, estado Pendiente."
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "PEGAR_AQUI_TU_EMAIL_DE_CALENDAR",
+          "mode": "list",
+          "cachedResultName": "PEGAR_AQUI_TU_EMAIL_DE_CALENDAR"
+        },
+        "start": "={{ $fromAI('fecha_hora_inicio', 'Fecha y hora de inicio de la reunion, formato ISO 8601') }}",
+        "end": "={{ $fromAI('fecha_hora_fin', 'Fecha y hora de fin de la reunion, formato ISO 8601 (1 hora despues del inicio)') }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ $fromAI('email_invitado', 'Email del cliente a invitar a la reunion', 'string') }}"
+          ],
+          "description": "={{ $fromAI('descripcion', 'Motivo de la reunion y resumen del pedido del cliente') }}",
+          "summary": "={{ $fromAI('titulo', 'Titulo del evento de la reunion') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        1680,
+        420
+      ],
+      "id": "8cd42e39-3b85-4ab1-9f53-2de8c342cb3f",
+      "name": "Crear_Evento_Reunion",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.output;\nlet parsed = null;\ntry {\n  parsed = JSON.parse(raw);\n} catch (e) {\n  parsed = null;\n}\nif (!raw || !parsed || !parsed.respuesta_cliente) {\n  return [{ json: {\n    accion_tomada: 'error_respuesta_invalida',\n    respuesta_cliente: 'Estamos teniendo un inconveniente tecnico en este momento. En breve un asesor de Industrias De Pascale te va a contactar.',\n    motivo: 'El AI Agent devolvio una respuesta vacia o no parseable como JSON. Output crudo: ' + JSON.stringify(raw).slice(0, 300),\n    from: $('AI Agent').item.json.from || $json.from,\n    channel: $('AI Agent').item.json.channel || $json.channel\n  } }];\n}\nreturn [{ json: {\n  accion_tomada: parsed.accion_tomada,\n  respuesta_cliente: parsed.respuesta_cliente,\n  motivo: parsed.motivo,\n  from: $json.from,\n  channel: $json.channel\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        180
+      ],
+      "id": "0003a61a-8d3f-4b3d-8dc2-e9b0904e37a5",
+      "name": "Code - Parsear Respuesta Agente"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "e1",
+              "leftValue": "={{ $json.accion_tomada }}",
+              "rightValue": "error_respuesta_invalida",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        180
+      ],
+      "id": "4474995d-5900-4fca-a8d3-aff8f04686c2",
+      "name": "IF - Hubo Error en el Agente"
+    },
+    {
+      "parameters": {
+        "chatId": "PLACEHOLDER_TELEGRAM_CHAT_ID",
+        "text": "=🔴 El AI Agent devolvio una respuesta invalida/vacia.\nCliente: {{ $json.from }} (canal: {{ $json.channel }})\nMotivo: {{ $json.motivo }}\nSe le envio un mensaje de fallback y queda pendiente de revision manual.",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1780,
+        80
+      ],
+      "id": "bedd1842-7dc5-4f17-9090-70344cbadf03",
+      "name": "Telegram - Alerta Respuesta Invalida",
+      "credentials": {
+        "telegramApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $json.accion_tomada;\nconst emojis = {\n  consulta_respondida: 'ℹ️',\n  cotizacion_registrada: '🧾',\n  reunion_agendada: '📅',\n  duplicado_detectado: '⚠️',\n  revision_humana: '🙋'\n};\nconst titulos = {\n  consulta_respondida: 'Consulta respondida (RAG)',\n  cotizacion_registrada: 'Nuevo presupuesto registrado',\n  reunion_agendada: 'Nueva reunion agendada',\n  duplicado_detectado: 'Cotizacion duplicada detectada',\n  revision_humana: 'Caso derivado a revision humana'\n};\nconst emoji = emojis[a] || 'ℹ️';\nconst titulo = titulos[a] || 'Evento del agente';\nconst texto = emoji + ' ' + titulo + '\\n' +\n  'Cliente: ' + $json.from + ' (canal: ' + $json.channel + ')\\n' +\n  'Motivo/detalle: ' + $json.motivo;\nreturn [{ json: { ...$json, texto_telegram: texto } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        280
+      ],
+      "id": "b0eb8558-495e-467f-bc19-9ca02a24841d",
+      "name": "Code - Armar Notificacion Interna"
+    },
+    {
+      "parameters": {
+        "chatId": "PLACEHOLDER_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.texto_telegram }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        280
+      ],
+      "id": "d73f7e8b-5784-41d0-b55d-499025d2b6a4",
+      "name": "Telegram - Notificar Equipo",
+      "credentials": {
+        "telegramApi": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        180
+      ],
+      "id": "6968a634-7637-49c8-af9e-19552fcb075c",
+      "name": "IF - Canal de Respuesta"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { respuesta: $json.respuesta_cliente, accion_tomada: $json.accion_tomada } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2440,
+        80
+      ],
+      "id": "d57e3da9-ea66-4a2a-90dc-ded578806a8e",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Code - Normalizar Email').item.json.messageId }}",
+        "emailType": "text",
+        "message": "={{ $json.respuesta_cliente }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2440,
+        280
+      ],
+      "id": "3b345f17-d08a-486d-be10-0936a449b6e5",
+      "name": "Gmail Reply - Respuesta Agente",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "PLACEHOLDER_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Chat Cliente": {
+      "main": [
+        [
+          {
+            "node": "Set - Normalizar Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Normalizar Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger - Pedido por Mail": {
+      "main": [
+        [
+          {
+            "node": "Code - Normalizar Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Normalizar Email": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - Dolar API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Dolar API": {
+      "main": [
+        [
+          {
+            "node": "IF - Dolar API Disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Dolar API Disponible": {
+      "main": [
+        [
+          {
+            "node": "Set - Tasa Dolar OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set - Tasa Dolar Fallback (hardcodeada)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Tasa Dolar OK": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Tasa Dolar Fallback (hardcodeada)": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Alerta Dolar API Caida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Alerta Dolar API Caida": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger - Cargar Base de Conocimiento": {
+      "main": [
+        [
+          {
+            "node": "Code - Fichas y FAQs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Fichas y FAQs": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store - Insertar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store - Insertar",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store - Insertar",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store - Recuperar (Tool)": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store - Recuperar (Tool)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar_Cotizacion_Pendiente": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar_Cotizacion": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear_Evento_Reunion": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code - Parsear Respuesta Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Parsear Respuesta Agente": {
+      "main": [
+        [
+          {
+            "node": "IF - Hubo Error en el Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Hubo Error en el Agente": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Alerta Respuesta Invalida",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Armar Notificacion Interna",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Armar Notificacion Interna": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Notificar Equipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Alerta Respuesta Invalida": {
+      "main": [
+        [
+          {
+            "node": "IF - Canal de Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Notificar Equipo": {
+      "main": [
+        [
+          {
+            "node": "IF - Canal de Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Canal de Respuesta": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail Reply - Respuesta Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
