@@ -141,20 +141,62 @@ El nodo `IF - Dolar API Disponible` valida que la respuesta de `dolarapi.com` tr
 
 El nodo `Code - Parsear Respuesta Agente` intenta hacer `JSON.parse()` sobre la salida del agente (que según el System Prompt siempre debería ser un JSON con `respuesta_cliente`, `accion_tomada` y `motivo`). Si el parseo falla, o el campo `respuesta_cliente` viene vacío (el LLM no respetó el formato, timeout del modelo, etc.), el nodo genera una respuesta de fallback controlada (`accion_tomada: "error_respuesta_invalida"`, con un mensaje genérico y honesto para el cliente) en lugar de romper el workflow o devolver un JSON vacío/corrupto. El `IF - Hubo Error en el Agente` detecta ese caso y dispara `Telegram - Alerta Respuesta Invalida`, notificando al equipo con el detalle del error para que alguien revise manualmente esa conversación — así ningún cliente se queda sin respuesta y ningún error queda invisible.
 
+Aprendizaje de las pruebas: `qwen2.5:3b` (modelo chico, local) a veces antepone una frase al JSON. Por eso el parser no hace `JSON.parse` directo sobre todo el texto: limpia los fences de markdown (`` ```json ``) y extrae el primer bloque `{...}`. Solo si eso también falla se activa el fallback.
+
+### Resiliencia adicional — las notificaciones no bloquean al cliente
+
+Los tres nodos de Telegram tienen `On Error → Continue`: si el bot o la API de Telegram fallan, el flujo sigue y el cliente igual recibe su respuesta. Por eso `IF - Canal de Respuesta`, `Respond to Webhook` y `Gmail Reply` leen los datos desde `Code - Parsear Respuesta Agente` y no del ítem que sale de Telegram.
+
 ---
 
 ## 7. Cómo correrlo (setup local)
 
 1. Clonar este repo.
-2. Levantar la infraestructura con Docker (ver `docker-compose.yml` de referencia en la sección de instalación del curso — n8n + Ollama + Qdrant en la misma red).
-3. Bajar los modelos: `ollama pull qwen2.5:3b` y `ollama pull nomic-embed-text`.
+2. Levantar la infraestructura: `docker compose up -d` con el [`docker-compose.yml`](./docker-compose.yml) incluido (n8n + Ollama + Qdrant en la misma red de Docker; Ollama corre en CPU).
+3. Bajar los modelos: `docker exec ollama ollama pull qwen2.5:3b` y `docker exec ollama ollama pull nomic-embed-text`.
 4. Importar `workflow-agente-rag.json` en n8n (menú `...` → Import from File).
-5. Configurar las credenciales marcadas como `PLACEHOLDER_CREDENTIAL_ID` en los nodos: Ollama, QdrantApi, Gmail OAuth2, Google Sheets OAuth2, Google Calendar OAuth2, Telegram (token del bot). Reemplazar también `PLACEHOLDER_TELEGRAM_CHAT_ID` por el chat_id real.
-6. Correr una vez el workflow de ingesta (`Manual Trigger - Cargar Base de Conocimiento`) para cargar los vectores en Qdrant.
-7. Activar "Listen for test event" en el Webhook, o esperar un mail nuevo en la cuenta de Gmail conectada, y probar.
+5. Credenciales:
+   - **Ollama:** Base URL `http://ollama:11434` (nombre del servicio en Docker; `localhost` apuntaría al propio contenedor de n8n).
+   - **Qdrant:** URL `http://qdrant:6333`, API Key vacía (instancia local sin auth).
+   - **Gmail OAuth2, Google Sheets OAuth2, Google Calendar OAuth2, Telegram** (token del bot): conectar las propias. Reemplazar `PLACEHOLDER_TELEGRAM_CHAT_ID` por el chat_id real, `PEGAR_AQUI_ID_DE_TU_GOOGLE_SHEET` por el ID de la planilla "Pipeline Comercial" y `PEGAR_AQUI_TU_EMAIL_DE_CALENDAR` por el calendario.
+6. Correr una vez la rama de ingesta (`Manual Trigger - Cargar Base de Conocimiento`): carga 7 documentos (2 fichas técnicas + 5 FAQs) en la colección `epp_kb` de Qdrant.
+7. Probar: en el Webhook, "Execute workflow" y enviar un POST a la **Test URL** que muestra el nodo (n8n puede regenerar el path al importar):
+
+```bash
+curl -X POST http://localhost:5678/webhook-test/<path-del-nodo-webhook> \
+  -H "Content-Type: application/json" \
+  -d '{"from":"+5493517654321","message":"Buenas, cuanto tardan en enviar a Cordoba y que garantia tienen los botines de seguridad?"}'
+```
+
+### Resultado de la prueba (ejecución real)
+
+| Consulta | Respuesta del agente (`Respond to Webhook`) | Tiempo |
+|---|---|---|
+| "Tienen guantes de nitrilo en talle L? Que normas cumplen?" | `{"respuesta":"Si, tenemos guantes de nitrilo en talle L. Además, cumplen con las normas IRAM 3610 y EN 388.","accion_tomada":"consulta_respondida"}` | ~18 s |
+| "Cuanto tardan en enviar a Cordoba y que garantia tienen los botines de seguridad?" | `{"respuesta":"Los botines cumplen norma IRAM 3621 y la garantía es de 12 meses. Para enviar a Cordoba, esperar entre 3 y 5 días hábiles.","accion_tomada":"consulta_respondida"}` | ~28 s |
+
+Ambas respuestas salen de la base de conocimiento cargada en Qdrant (la tool `base_conocimiento_epp` devolvió 4 documentos en la segunda consulta). Los tiempos corresponden a inferencia 100% en CPU.
 
 ---
 
 ## 8. Capturas
 
-Ver carpeta [`/capturas`](./capturas): canvas completo del workflow y una ejecución de prueba exitosa (request → AI Agent → respuesta + notificación en Telegram).
+### Canvas completo del workflow
+Rama de ingesta (arriba), entrada por Webhook (medio), entrada por Gmail (abajo), AI Agent con modelo, memoria y tools, y salidas con notificación por Telegram.
+
+![Canvas completo del workflow](./capturas/01-canvas-workflow-completo.jpg)
+
+### Ingesta de la base de conocimiento en Qdrant
+`Manual Trigger → Code - Fichas y FAQs → Qdrant Vector Store - Insertar`: 7 documentos (2 fichas técnicas + 5 FAQs) vectorizados con `nomic-embed-text` e insertados en la colección `epp_kb`.
+
+![Ingesta de la base de conocimiento](./capturas/02-ingesta-base-conocimiento-qdrant.jpg)
+
+### Ejecución exitosa de punta a punta
+Ruta en verde: Webhook → AI Agent → tool `base_conocimiento_epp` (Qdrant devolvió 4 documentos) → Parser → IF sin error → notificación interna → Respond to Webhook.
+
+![Ejecución exitosa del workflow](./capturas/03-ejecucion-exitosa-webhook-rag.jpg)
+
+### Input y output del AI Agent
+El agente recibe el mensaje del cliente y devuelve el JSON definido en el System Prompt (`accion_tomada`, `respuesta_cliente`, `motivo`), con la respuesta tomada de la base de conocimiento.
+
+![Output del AI Agent](./capturas/04-ai-agent-output-json.jpg)

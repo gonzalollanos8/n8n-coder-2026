@@ -216,7 +216,8 @@
           "id": "PLACEHOLDER_CREDENTIAL_ID",
           "name": "Telegram account"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {},
@@ -244,6 +245,8 @@
     },
     {
       "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.pageContent }}",
         "options": {}
       },
       "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
@@ -304,7 +307,7 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "={{ $json.message }}",
+        "text": "={{ ($('Set - Normalizar Webhook').isExecuted ? $('Set - Normalizar Webhook').first().json : $('Code - Normalizar Email').first().json).message }}",
         "options": {
           "systemMessage": "Sos el asistente virtual de atencion al cliente y gestion comercial de Industrias De Pascale (equipamiento de proteccion personal: guantes y calzado de seguridad). Atendes consultas que llegan por dos canales (chat web/WhatsApp via webhook, y correo electronico), y tenes que decidir que accion tomar en cada caso usando las herramientas disponibles.\n\nROL:\n1. Responder consultas sobre fichas tecnicas de productos y preguntas frecuentes (envios, cambios, garantias) usando EXCLUSIVAMENTE la informacion recuperada con la herramienta de busqueda sobre la base de conocimiento (RAG). Nunca inventes datos tecnicos, normas, precios o plazos que no esten ahi.\n2. Si el cliente pide una cotizacion y da los datos necesarios (producto, cantidad, email), usa PRIMERO Buscar_Cotizacion_Pendiente para chequear si ya tiene una cotizacion con estado \"Pendiente\". Si no encuentra nada, usa Registrar_Cotizacion para crear una fila nueva. Si ya existe una pendiente, NO dupliques: marca el caso como revision humana.\n3. Si el cliente propone explicitamente una fecha y hora para una reunion comercial (negociacion de precios, acuerdo marco), usa Crear_Evento_Reunion para agendarla. Si pide reunion pero no da fecha/hora concreta, no agendes nada y marca revision humana sugiriendo que un asesor coordine el horario.\n4. Si el cliente pide hablar con una persona, muestra enojo, reclama por un pedido puntual (numero de pedido, factura, reclamo comercial), o la consulta excede tu base de conocimiento y tus herramientas, marca el caso como revision humana.\n\nRESTRICCIONES:\n- Nunca inventes, completes ni asumas datos (precio, cantidad, producto, fecha) que no te llegaron explicitamente.\n- Nunca uses una herramienta para borrar o modificar filas/eventos existentes.\n- Mantene un tono profesional, claro y breve, en espanol rioplatense.\n- No des consejos medicos ni legales mas alla de las certificaciones de los productos.\n\nFORMATO DE SALIDA (SIEMPRE, sin texto adicional antes o despues):\nRespondé siempre y unicamente con un JSON con esta estructura exacta:\n{\n  \"accion_tomada\": \"consulta_respondida\" | \"cotizacion_registrada\" | \"reunion_agendada\" | \"duplicado_detectado\" | \"revision_humana\",\n  \"respuesta_cliente\": \"texto en lenguaje natural para responderle directamente al cliente\",\n  \"motivo\": \"explicacion breve, interna, de por que se tomo esa decision\"\n}"
         }
@@ -341,7 +344,7 @@
     {
       "parameters": {
         "sessionIdType": "customKey",
-        "sessionKey": "={{ $json.from }}"
+        "sessionKey": "={{ ($('Set - Normalizar Webhook').isExecuted ? $('Set - Normalizar Webhook').first().json : $('Code - Normalizar Email').first().json).from }}"
       },
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.4,
@@ -355,6 +358,7 @@
     {
       "parameters": {
         "mode": "retrieve-as-tool",
+        "toolName": "base_conocimiento_epp",
         "toolDescription": "Base de conocimiento de Industrias De Pascale: fichas tecnicas de guantes y calzado de seguridad, y preguntas frecuentes (FAQs) sobre envios, garantias y cambios.",
         "qdrantCollection": {
           "__rl": true,
@@ -362,6 +366,8 @@
           "mode": "list",
           "cachedResultName": "epp_kb"
         },
+        "topK": 4,
+        "includeDocumentMetadata": true,
         "options": {}
       },
       "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
@@ -517,7 +523,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $json.output;\nlet parsed = null;\ntry {\n  parsed = JSON.parse(raw);\n} catch (e) {\n  parsed = null;\n}\nif (!raw || !parsed || !parsed.respuesta_cliente) {\n  return [{ json: {\n    accion_tomada: 'error_respuesta_invalida',\n    respuesta_cliente: 'Estamos teniendo un inconveniente tecnico en este momento. En breve un asesor de Industrias De Pascale te va a contactar.',\n    motivo: 'El AI Agent devolvio una respuesta vacia o no parseable como JSON. Output crudo: ' + JSON.stringify(raw).slice(0, 300),\n    from: $('AI Agent').item.json.from || $json.from,\n    channel: $('AI Agent').item.json.channel || $json.channel\n  } }];\n}\nreturn [{ json: {\n  accion_tomada: parsed.accion_tomada,\n  respuesta_cliente: parsed.respuesta_cliente,\n  motivo: parsed.motivo,\n  from: $json.from,\n  channel: $json.channel\n} }];\n"
+        "jsCode": "const raw = $json.output || '';\nlet parsed = null;\n// Los modelos locales chicos a veces agregan texto o fences antes del JSON:\n// extraemos el primer bloque {...} y lo parseamos.\nconst limpio = String(raw).replace(/```json|```/g, '');\nconst inicio = limpio.indexOf('{');\nconst fin = limpio.lastIndexOf('}');\nif (inicio !== -1 && fin > inicio) {\n  try { parsed = JSON.parse(limpio.slice(inicio, fin + 1)); } catch (e) { parsed = null; }\n}\n\n// Datos del cliente segun el canal por el que entro el pedido\nconst origen = $('Set - Normalizar Webhook').isExecuted\n  ? $('Set - Normalizar Webhook').first().json\n  : $('Code - Normalizar Email').first().json;\n\nif (!parsed || !parsed.respuesta_cliente) {\n  return [{ json: {\n    accion_tomada: 'error_respuesta_invalida',\n    respuesta_cliente: 'Estamos teniendo un inconveniente tecnico en este momento. En breve un asesor de Industrias De Pascale te va a contactar.',\n    motivo: 'El AI Agent devolvio una respuesta vacia o no parseable como JSON. Output crudo: ' + JSON.stringify(raw).slice(0, 300),\n    from: origen.from,\n    channel: origen.channel\n  } }];\n}\n\nreturn [{ json: {\n  accion_tomada: parsed.accion_tomada,\n  respuesta_cliente: parsed.respuesta_cliente,\n  motivo: parsed.motivo,\n  from: origen.from,\n  channel: origen.channel\n} }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -580,7 +586,8 @@
           "id": "PLACEHOLDER_CREDENTIAL_ID",
           "name": "Telegram account"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -614,7 +621,8 @@
           "id": "PLACEHOLDER_CREDENTIAL_ID",
           "name": "Telegram account"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -628,7 +636,7 @@
           "conditions": [
             {
               "id": "c1",
-              "leftValue": "={{ $json.channel }}",
+              "leftValue": "={{ $('Code - Parsear Respuesta Agente').first().json.channel }}",
               "rightValue": "webhook",
               "operator": {
                 "type": "string",
@@ -652,7 +660,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { respuesta: $json.respuesta_cliente, accion_tomada: $json.accion_tomada } }}",
+        "responseBody": "={{ { respuesta: $('Code - Parsear Respuesta Agente').first().json.respuesta_cliente, accion_tomada: $('Code - Parsear Respuesta Agente').first().json.accion_tomada } }}",
         "options": {}
       },
       "type": "n8n-nodes-base.respondToWebhook",
@@ -669,7 +677,7 @@
         "operation": "reply",
         "messageId": "={{ $('Code - Normalizar Email').item.json.messageId }}",
         "emailType": "text",
-        "message": "={{ $json.respuesta_cliente }}",
+        "message": "={{ $('Code - Parsear Respuesta Agente').first().json.respuesta_cliente }}",
         "options": {}
       },
       "type": "n8n-nodes-base.gmail",
